@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NIGHTSHIFT</title>
+<meta name="description" content="Você trabalha sozinho em um posto de gasolina numa rodovia deserta. Siga as regras até as seis.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NIGHTSHIFT">
+<meta property="og:description" content="Turno da madrugada em um posto no meio do nada. Siga as regras até as seis.">
+<meta property="og:url" content="https://alexandrembueno.github.io/nightshift/">
+<meta property="og:image" content="https://alexandrembueno.github.io/nightshift/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a0807">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23140605'/><path d='M8 6h11v20H8z' fill='%23ff4a26'/><path d='M10.500 9h6v5h-6z' fill='%23140605'/><path d='M21 11l4 4v8a2 2 0 0 1-4 0v-5h-2' fill='none' stroke='%23ffcf7a' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="hora"><b>0:00</b><span></span></div>
+  <div id="caixa"></div>
+  <div id="calma"><span>Calma</span><i><u></u></i></div>
+  <div id="mira"></div>
+  <div id="acao" hidden><kbd>E</kbd><span></span><i><u></u></i></div>
+  <div id="aviso"></div>
+  <div id="fala" hidden><b></b><p></p><div></div></div>
+  <div id="cam" hidden><b></b><span>REC</span><em></em><small>1 a 4 trocam de câmera. E ou C fecha.</small></div>
+  <div id="papel" hidden><h3>REGRAS DO TURNO</h3><ol></ol><p></p></div>
+</div>
+<div id="toque" hidden><div id="pad"><i></i></div><button data-k="KeyE">E</button><button data-k="KeyC">Câmera</button><button data-k="KeyF">Luz</button><button data-k="Tab">Regras</button><button data-k="Escape">Menu</button></div>
+<div id="fps" hidden></div><div id="veu"></div>
+
+<div class="screen" id="main"><div class="box">
+  <h1>NIGHT<span>SHIFT</span></h1>
+  <p class="tag">Posto Última Luz, BR-000, km 333.<br>Fique até as seis.</p>
+  <button class="b p" id="cont" hidden></button>
+  <button class="b" id="novo">Começar o turno</button>
+  <button class="b" id="semfim">Plantão sem fim</button>
+  <button class="b" data-abre="dif">Dificuldade: <span id="difN"></span></button>
+  <button class="b" data-abre="settings">Configurações</button>
+  <button class="b" data-abre="keys">Como jogar</button>
+  <p class="fones">Melhor com fones de ouvido. Contém sustos e luzes piscando.</p>
+</div></div>
+<div class="screen" id="pausa" hidden><div class="box">
+  <h2>Pausa</h2>
+  <button class="b p" id="volta">Continuar</button>
+  <button class="b" data-abre="settings">Configurações</button>
+  <button class="b" data-abre="keys">Como jogar</button>
+  <button class="b" id="sair">Sair para o menu</button>
+</div></div>
+<div class="screen" id="dif" hidden><div class="box"><h2>Dificuldade</h2><div id="difs"></div><button class="b back" data-back>Voltar</button></div></div>
+<div class="screen" id="settings" hidden><div class="box">
+  <h2>Configurações</h2><div id="ajustes"></div><button class="b back" data-back>Voltar</button>
+</div></div>
+<div class="screen" id="keys" hidden><div class="box">
+  <h2>Como jogar</h2>
+  <p>Atenda os clientes, abasteça os carros e siga o papel na parede. Algumas visitas são só estranhas. Outras não são visitas. Se a sua calma acabar, o turno acaba.</p>
+  <dl><dt>W A S D</dt><dd>Andar</dd><dt>Shift</dt><dd>Correr</dd><dt>Mouse</dt><dd>Olhar</dd><dt>E</dt><dd>Interagir (segure para abastecer, limpar e consertar)</dd><dt>1 2 3</dt><dd>Responder nas conversas</dd><dt>C</dt><dd>Câmeras, quando estiver atrás do balcão</dd><dt>F</dt><dd>Lanterna</dd><dt>Tab</dt><dd>Ler as regras</dd><dt>Esc</dt><dd>Pausa</dd></dl>
+  <button class="b back" data-back>Voltar</button>
+</div></div>
+<div class="screen" id="fim" hidden><div class="box"><h2></h2><p></p><div id="nota"></div><button class="b p" id="seg"></button><button class="b" id="menu">Voltar ao menu</button></div></div>
+<div id="load"><h1>NIGHT<span>SHIFT</span></h1><p>Acendendo as luzes</p></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
