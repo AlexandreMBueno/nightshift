@@ -12,7 +12,7 @@ const le = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('
 const movel = matchMedia('(pointer:coarse)').matches;
 
 /* ---------- Configurações ---------- */
-const A = le('ajustes', { geral: 80, fx: 90, amb: 80, mus: 45, sens: 100, invY: false, fov: 72, brilho: 100, quali: movel ? 'baixa' : 'alta', fita: 'leve', flash: false, balanco: true, dicas: true, fps: false });
+const A = le('ajustes', { geral: 80, fx: 90, amb: 80, mus: 45, sens: 100, invY: false, fov: 72, brilho: 100, quali: movel ? 'baixa' : 'alta', auto: true, fita: 'leve', flash: false, balanco: true, dicas: true, fps: false });
 const J = le('jogo', { noite: 1, dif: 'padrao', recorde: 0, finais: [] });
 const DIFS = {
   leve: { n: 'Turno leve', d: 'Erros custam pouco, a madrugada é tranquila e o jogo avisa quando algo está errado.', dano: .55, dur: 330, gap: 9, p: -.08, luz: 40 },
@@ -25,7 +25,7 @@ const DIFS = {
 const R = new THREE.WebGLRenderer({ canvas: $('#c'), powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping;
 const cam = new THREE.PerspectiveCamera(72, 1, .05, 900); cam.rotation.order = 'YXZ'; cam.layers.enable(1);
 const cctv = [['CAM 1  LOJA', [5.7, 3.1, -.6], [-3, .9, -3.4], 74], ['CAM 2  PORTA', [2.2, 3.05, .3], [4.6, .9, 3.4], 82], ['CAM 3  BOMBAS', [-6.6, 4.3, 2.2], [1.6, .3, 9.4], 74], ['CAM 4  FUNDOS', [-3.9, 2.75, -7.25], [-1.8, 1.05, -9.3], 84]].map(([n, p, a, f]) => { const c = new THREE.PerspectiveCamera(f, 16 / 9, .05, 900); c.position.set(...p); c.lookAt(...a); c.layers.enable(2); c.n = n; return c });
-const comp = new EffectComposer(R, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })), rp = new RenderPass(scene, cam), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .5, .55, .92);
+const comp = new EffectComposer(R, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: movel ? 0 : 2 })), rp = new RenderPass(scene, cam), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .5, .55, .92);
 const FX = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, t: U.t, medo: { value: 0 }, cv: { value: 0 }, fita: { value: .4 }, br: { value: 1 }, golpe: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
   vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -44,11 +44,13 @@ if(cv>.5){g=pow(g,.8)*1.25;c=vec3(g*.72,g,g*.8)*(.86+.14*sin(u.y*res.y*1.5))+.02
 float n=h(u*res*.5+fract(t)*91.);c+=(n-.5)*(.03+.05*fita+.09*medo+cv*.1);
 c*=1.-d*(.75+medo*1.1);c.r+=golpe*.12;gl_FragColor=vec4(c,1.);}`
 }); FX.renderToScreen = true;
-comp.addPass(rp); comp.addPass(bloom); comp.addPass(FX);
+// valores inválidos viram preto antes do brilho, senão ele espalha a mancha
+const limpo = new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 v;uniform sampler2D tDiffuse;void main(){vec3 c=texture2D(tDiffuse,v).rgb;bvec3 b=lessThan(abs(c),vec3(1e4));gl_FragColor=vec4(b.x&&b.y&&b.z?clamp(c,0.,40.):vec3(0.),1.);}' });
+comp.addPass(rp); comp.addPass(limpo); comp.addPass(bloom); comp.addPass(FX);
 function ajusta() {
   const q = { baixa: .6, media: .85, alta: 1, ultra: 1.5 }[A.quali], pr = Math.min(devicePixelRatio, 2) * q; R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); comp.setPixelRatio(pr); comp.setSize(innerWidth, innerHeight);
   cam.aspect = innerWidth / innerHeight; cam.fov = A.fov; cam.updateProjectionMatrix(); for (const c of cctv) { c.aspect = cam.aspect; c.updateProjectionMatrix() }
-  bloom.enabled = A.quali !== 'baixa'; for (const l of P.spots || []) l.castShadow = A.quali !== 'baixa'; if (P.pontos) P.pontos[0].castShadow = A.quali === 'alta' || A.quali === 'ultra';
+  bloom.enabled = A.quali !== 'baixa'; for (const l of P.spots || []) l.castShadow = A.quali !== 'baixa'; if (P.pontos) P.pontos[0].castShadow = A.quali === 'ultra';
   FX.uniforms.br.value = A.brilho / 100; FX.uniforms.fita.value = { nao: 0, leve: .4, forte: 1.3 }[A.fita]; FX.uniforms.res.value.set(innerWidth, innerHeight); $('#fps').hidden = !A.fps;
   Som.volumes({ geral: A.geral / 100, fx: A.fx / 100, amb: A.amb / 100, mus: A.mus / 100 });
 }
@@ -266,7 +268,7 @@ function pausa() { if (modo !== 'jogo' || !G || G.fim) return; modo = 'pausa'; f
 function difs() { $('#difs').textContent = ''; for (const k in DIFS) { const b = document.createElement('button'); b.className = 'd' + (J.dif === k ? ' on' : ''); const t = document.createElement('b'); t.textContent = DIFS[k].n; b.append(t, DIFS[k].d); b.onclick = () => { J.dif = k; grava('jogo', J); Som.toca('clique'); difs() }; $('#difs').append(b) } }
 function ajustes() {
   const L = [['geral', 'Volume geral', 0, 100], ['fx', 'Efeitos e vozes', 0, 100], ['amb', 'Ambiente e clima', 0, 100], ['mus', 'Rádio', 0, 100], ['sens', 'Sensibilidade do mouse', 20, 300], ['invY', 'Inverter eixo vertical'], ['fov', 'Campo de visão', 55, 100], ['brilho', 'Brilho', 60, 180], ['quali', 'Qualidade', { baixa: 'Baixa', media: 'Média', alta: 'Alta', ultra: 'Ultra' }], ['fita', 'Filtro de fita', { nao: 'Desligado', leve: 'Leve', forte: 'Forte' }], ['balanco', 'Balanço ao andar'], ['flash', 'Reduzir clarões e sustos'], ['dicas', 'Mostrar dicas'], ['cheia', 'Tela cheia'], ['fps', 'Mostrar FPS']], d = $('#ajustes'); d.textContent = '';
-  for (const [k, n, a, b] of L) { const r = document.createElement('div'); r.className = 'row'; const l = document.createElement('label'); l.textContent = n; l.htmlFor = 'a_' + k; r.append(l); let i; const muda = v => { A[k] = v; grava('ajustes', A); ajusta() }; if (a && typeof a === 'object') { i = document.createElement('select'); for (const o in a) i.add(new Option(a[o], o)); i.value = A[k]; i.onchange = () => muda(i.value); r.append(i) } else if (b) { const v = document.createElement('div'); v.className = 'v'; i = document.createElement('input'); i.type = 'range'; i.min = a; i.max = b; i.value = A[k]; const o = document.createElement('output'); o.textContent = A[k]; i.oninput = () => { o.textContent = i.value; muda(+i.value) }; v.append(i, o); r.append(v) } else { i = document.createElement('input'); i.type = 'checkbox'; i.checked = k === 'cheia' ? !!document.fullscreenElement : A[k]; i.onchange = () => k === 'cheia' ? (i.checked ? document.documentElement.requestFullscreen?.().catch(() => i.checked = false) : document.exitFullscreen?.()) : muda(i.checked); r.append(i) } i.id = 'a_' + k; d.append(r) }
+  for (const [k, n, a, b] of L) { const r = document.createElement('div'); r.className = 'row'; const l = document.createElement('label'); l.textContent = n; l.htmlFor = 'a_' + k; r.append(l); let i; const muda = v => { A[k] = v; if (k === 'quali') A.auto = false; grava('ajustes', A); ajusta() }; if (a && typeof a === 'object') { i = document.createElement('select'); for (const o in a) i.add(new Option(a[o], o)); i.value = A[k]; i.onchange = () => muda(i.value); r.append(i) } else if (b) { const v = document.createElement('div'); v.className = 'v'; i = document.createElement('input'); i.type = 'range'; i.min = a; i.max = b; i.value = A[k]; const o = document.createElement('output'); o.textContent = A[k]; i.oninput = () => { o.textContent = i.value; muda(+i.value) }; v.append(i, o); r.append(v) } else { i = document.createElement('input'); i.type = 'checkbox'; i.checked = k === 'cheia' ? !!document.fullscreenElement : A[k]; i.onchange = () => k === 'cheia' ? (i.checked ? document.documentElement.requestFullscreen?.().catch(() => i.checked = false) : document.exitFullscreen?.()) : muda(i.checked); r.append(i) } i.id = 'a_' + k; d.append(r) }
 }
 function mostraPapel(v) { papel = v; $('#papel').hidden = !v; if (v && G) { const o = $('#papel ol'); o.textContent = ''; for (const [n, t] of REGRAS) if (n <= G.noite) { const l = document.createElement('li'); l.textContent = t; if (n === G.noite && n > 1) l.className = 'nova'; o.append(l) } $('#papel p').textContent = G.noite >= 3 ? `Cartaz de hoje: ${G.proc.d}` : '' } }
 
@@ -284,7 +286,7 @@ function tecla(c) {
   if (n != null) escolhe(n); if (c === 'Tab') mostraPapel(!papel); if (c === 'KeyF') { luzMao = !luzMao; Som.toca('clique') } if (c === 'KeyC') { if (eu.x < -3.1 && dentro()) troca(0); else dica('As câmeras ficam no monitor, atrás do balcão.') } if (c === 'KeyE') usa()
 }
 let trava = 0; addEventListener('keydown', e => { if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && modo === 'jogo') e.preventDefault(); if (e.repeat) return; K[e.code] = 1; tecla(e.code) }); addEventListener('keyup', e => { K[e.code] = 0; if (e.code === 'KeyE') trava = 0 }); addEventListener('blur', () => { for (const k in K) K[k] = 0 });
-function troca(i) { camI = i; $('#cam').hidden = false; $('#cam b').textContent = cctv[i].n; Som.toca('canal'); $('#mira').hidden = true } function fechaCam() { camI = -1; $('#cam').hidden = true; $('#mira').hidden = false }
+function troca(i) { camI = i; $('#cam').hidden = false; $('#cam b').textContent = cctv[i].n; Som.toca('canal'); $('#mira').hidden = true; $('#hud').classList.add('vendo') } function fechaCam() { camI = -1; $('#cam').hidden = true; $('#mira').hidden = false; $('#hud').classList.remove('vendo') }
 if (movel) { const pad = $('#pad'), bo = pad.firstElementChild; const mv = e => { const r = pad.getBoundingClientRect(), t = e.targetTouches[0]; let x = (t.clientX - r.left) / 60 - 1, y = (t.clientY - r.top) / 60 - 1; const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d } K.jx = x; K.jy = y; bo.style.transform = `translate(${x * 38}px,${y * 38}px)`; e.preventDefault() }; pad.addEventListener('touchstart', mv, { passive: false }); pad.addEventListener('touchmove', mv, { passive: false }); pad.addEventListener('touchend', () => { K.jx = K.jy = 0; bo.style.transform = '' }); let l = null; const c = R.domElement; c.addEventListener('touchstart', e => { const t = e.changedTouches[0]; l = [t.identifier, t.clientX, t.clientY]; if (camI >= 0) troca((camI + 1) % 4) }); c.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (l && t.identifier === l[0]) { gira(t.clientX - l[1], t.clientY - l[2], .0052); l[1] = t.clientX; l[2] = t.clientY } e.preventDefault() }, { passive: false }); document.querySelectorAll('#toque button').forEach(b => { b.addEventListener('touchstart', e => { e.preventDefault(); K[b.dataset.k] = 1; tecla(b.dataset.k) }); b.addEventListener('touchend', () => { K[b.dataset.k] = 0; trava = 0 }) }) }
 
 /* ---------- Interação ---------- */
@@ -304,7 +306,7 @@ function move(dt) {
 }
 
 /* ---------- Quadro ---------- */
-let ul = performance.now(), fr = 0, bat = 0, fpsT = 0, fpsN = 0, relM = -1; const vazioR = [];
+let auT = 0, auN = 0, auP = 0, ul = performance.now(), fr = 0, bat = 0, fpsT = 0, fpsN = 0, relM = -1; const vazioR = [];
 function atualiza(dt) {
   G.t += dt; direcao(dt); if (!G || G.fim) return; move(dt); for (let i = G.ev.length - 1; i >= 0; i--) { const e = G.ev[i]; if (e && e.up(dt)) { e.fim(); G?.ev.splice(G.ev.indexOf(e), 1) } if (!G || G.fim) return } interage(dt); if (!G || G.fim) return;
   if (fala) { if (fala.i < fala.txt.length) { fala.i += dt * 48; fala.p.textContent = fala.txt.slice(0, fala.i | 0) } fala.t -= dt; if (fala.t < 0 || (fala.pos && Math.hypot(fala.pos[0] - eu.x, fala.pos[1] - eu.z) > 5.5)) cala() }
@@ -317,6 +319,7 @@ function atualiza(dt) {
 }
 function quadro(agora) {
   requestAnimationFrame(quadro); const dt = Math.min(.05, (agora - ul) / 1000); ul = agora; fr++; if (A.fps) { fpsT += dt; fpsN++; if (fpsT > .5) { $('#fps').textContent = Math.round(fpsN / fpsT); fpsT = fpsN = 0 } }
+  if (A.auto && modo === 'jogo' && !document.hidden) { auT += dt; auN++; if (auT > 3) { const q = auN / auT; auT = auN = 0; if (q < 42 && auP++ > 0) { const l = ['baixa', 'media', 'alta', 'ultra'], i = l.indexOf(A.quali); if (i > 0) { A.quali = l[i - 1]; auP = 0; grava('ajustes', A); ajusta() } } } }
   if (modo !== 'pausa') passo(dt); desenha()
 }
 function passo(dt) {
@@ -327,8 +330,8 @@ function passo(dt) {
   P.lanterna.intensity = luzMao && modo === 'jogo' ? 70 : 0; const d = cam.getWorldDirection(V()); P.lanterna.position.copy(cam.position).add(V(d.z * -.2, -.2, d.x * .2)); P.lanterna.target.position.copy(cam.position).addScaledVector(d, 8); Som.ouvinte(cam.position.x, cam.position.z, d.x, d.z);
 }
 function desenha() {
-  const c = camI >= 0 ? cctv[camI] : cam; U.cam.value.copy(c.position); R.shadowMap.needsUpdate = true; rp.camera = c; FX.uniforms.cv.value = camI >= 0 ? 1 : 0;
-  if (modo === 'jogo' && camI < 0 && fr % 8 === 0 && dentro() && P.telinha) { const q = cctv[(T / 4 | 0) % 4]; P.telinha.visible = false; const o = R.getRenderTarget(); R.setRenderTarget(P.rt); R.render(scene, q); R.setRenderTarget(o); P.telinha.visible = true } comp.render()
+  const c = camI >= 0 ? cctv[camI] : cam; U.cam.value.copy(c.position); R.shadowMap.needsUpdate = fr % (A.quali === 'ultra' ? 1 : 3) === 0; rp.camera = c; FX.uniforms.cv.value = camI >= 0 ? 1 : 0;
+  if (modo === 'jogo' && camI < 0 && fr % 20 === 0 && dentro() && Math.hypot(eu.x + 3.6, eu.z + .5) < 5 && P.telinha) { const q = cctv[(T / 4 | 0) % 4]; P.telinha.visible = false; const o = R.getRenderTarget(); R.setRenderTarget(P.rt); R.render(scene, q); R.setRenderTarget(o); P.telinha.visible = true } comp.render()
 }
 addEventListener('beforeunload', () => grava('jogo', J));
 (async () => {

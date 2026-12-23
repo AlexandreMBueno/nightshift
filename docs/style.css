@@ -48,3 +48,4 @@ dl{display:grid;grid-template-columns:110px 1fr;gap:7px 18px;margin-top:20px}dt{
 @media(max-height:560px){.box{justify-content:flex-start}h1{font-size:64px}h2{font-size:36px;margin-bottom:8px}.b{font-size:21px;padding:5px 0}.tag{margin:8px 0 10px}#papel{font-size:14px;padding:16px 22px}#calma{left:170px}}
 @media(max-width:620px){.row{grid-template-columns:1fr 150px}#fala p{font-size:20px}#cam small{display:none}.screen{background:#070504cc}}
 @media(prefers-reduced-motion:reduce){h1 span,#cam span{animation:none}}
+#hud.vendo #hora,#hud.vendo #caixa,#hud.vendo #calma{visibility:hidden}
