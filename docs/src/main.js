@@ -274,7 +274,7 @@ function mostraPapel(v) { papel = v; $('#papel').hidden = !v; if (v && G) { cons
 
 /* ---------- Entrada ---------- */
 const prende = () => { if (!movel) try { R.domElement.requestPointerLock()?.catch?.(() => { }) } catch { } };
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && modo === 'jogo' && !document.hidden && preso) pausa(); preso = !!document.pointerLockElement }); let preso = false;
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && modo === 'jogo' && !document.hidden && preso) { if (camI >= 0) fechaCam(); else if (papel) mostraPapel(false); else pausa() }; preso = !!document.pointerLockElement }); let preso = false;
 document.addEventListener('visibilitychange', () => document.hidden && pausa());
 R.domElement.addEventListener('click', () => { if (modo === 'jogo' && !preso) prende() });
 const gira = (x, y, k = .0021) => { if (modo !== 'jogo' || camI >= 0) return; k *= A.sens / 100; eu.yaw -= x * k; eu.pit = clamp(eu.pit - y * k * (A.invY ? -1 : 1), -1.45, 1.45) };
@@ -315,7 +315,7 @@ function atualiza(dt) {
   bat -= dt; if (bat < 0 && m > .45) { bat = lerp(1.25, .55, m); Som.toca('coracao', null, m) } if (m > .6 && Math.random() < dt / 9) Som.toca('sussurro', [eu.x + rnd(-1, 1), eu.z + rnd(-1, 1)], 1.2);
   let k = 1; if (piscT > 0) { piscT -= dt; k = A.flash ? .6 : Math.random() < .5 ? rnd(0, .35) : 1; if (Math.random() < .06) Som.toca('pisca', null, .5) } const g = G.escuro || G.breu ? 0 : k; luz.loja = g * (G.para ? .5 : 1); luz.patio = g * (G.para ? .12 : 1); luz.letra = G.escuro ? 0 : G.breu ? (Math.random() < .04 ? .3 : 1) : 1; if (!G.breu) U.aurora.value = clamp((G.h - 5.3) / .7) * .8;
   const hh = G.para ? 3 : G.h | 0, mm = G.para ? 33 : (G.h % 1) * 60 | 0; if (mm !== relM) { relM = mm; $('#hora b').textContent = hh + ':' + String(mm).padStart(2, '0'); P.relT.redesenha((c, w) => { c.fillStyle = '#e6e0d0'; c.fillRect(0, 0, w, w); c.strokeStyle = '#1a1512'; c.lineWidth = 12; c.beginPath(); c.arc(128, 128, 118, 0, 7); c.stroke(); for (let i = 0; i < 12; i++) { c.save(); c.translate(128, 128); c.rotate(i * Math.PI / 6); c.fillStyle = '#1a1512'; c.fillRect(-3, -106, 6, 18); c.restore() } const p = (a, l, e) => { c.save(); c.translate(128, 128); c.rotate(a); c.fillRect(-e / 2, -l, e, l + 12); c.restore() }; p((hh + mm / 60) * Math.PI / 6, 58, 10); p(mm * Math.PI / 30, 88, 6) }) }
-  $('#hora span').textContent = (G.semfim ? 'Madrugada ' : 'Noite ') + G.noite + ', ' + CL[W.k].n.toLowerCase(); $('#caixa').textContent = 'R$ ' + G.caixa; $('#calma u').style.width = G.calma + '%'; $('#calma').className = G.calma < 35 ? 'mal' : ''; if (camI >= 0) $('#cam em').textContent = `23/12  0${hh}:${String(mm).padStart(2, '0')}:${String(T * 1.0 % 60 | 0).padStart(2, '0')}`; FX.uniforms.medo.value = lerp(FX.uniforms.medo.value, clamp(m * 1.1 - .15) + (G.para ? .35 : 0), Math.min(1, dt * 2));
+  $('#hora span').textContent = (G.semfim ? 'Madrugada ' : 'Noite ') + G.noite + ', ' + CL[W.k].n.toLowerCase(); $('#caixa').textContent = (G.caixa < 0 ? '-' : '') + 'R$ ' + Math.abs(G.caixa); $('#calma u').style.width = G.calma + '%'; $('#calma').className = G.calma < 35 ? 'mal' : ''; if (camI >= 0) $('#cam em').textContent = `23/12  0${hh}:${String(mm).padStart(2, '0')}:${String(T * 1.0 % 60 | 0).padStart(2, '0')}`; FX.uniforms.medo.value = lerp(FX.uniforms.medo.value, clamp(m * 1.1 - .15) + (G.para ? .35 : 0), Math.min(1, dt * 2));
 }
 function quadro(agora) {
   requestAnimationFrame(quadro); const dt = Math.min(.05, (agora - ul) / 1000); ul = agora; fr++; if (A.fps) { fpsT += dt; fpsN++; if (fpsT > .5) { $('#fps').textContent = Math.round(fpsN / fpsT); fpsT = fpsN = 0 } }
@@ -324,10 +324,10 @@ function quadro(agora) {
 }
 function passo(dt) {
   T += dt; U.t.value = T; upClima(dt); if (modo === 'jogo' && G) atualiza(dt); if (G) for (let i = G.efeitos.length - 1; i >= 0; i--) { const e = G.efeitos[i]; if (!e) continue; e.t -= dt; e.up && e.up(dt); if (e.t < 0) { G.efeitos.splice(i, 1); e.fim && e.fim(); if (!G) break } }
-  if (modo === 'menu') { const a = T * .05; cam.position.set(12.500 + Math.sin(a) * 1.6, 1.7, 19.500 + Math.cos(a * .7) * .6); cam.lookAt(-6.500 + Math.sin(a * .6), 3.2, 3); FX.uniforms.medo.value = .12; if (Math.random() < dt / 7) piscT = .5; let k = 1; if (piscT > 0) { piscT -= dt; k = Math.random() < .5 && !A.flash ? .3 : 1 } luz.loja = k; luz.patio = k; luz.letra = 1 }
+  if (modo === 'menu') { const a = T * .05; cam.position.set(13.500 + Math.sin(a) * 1.6, 1.7, 25 + Math.cos(a * .7) * .6); cam.lookAt(-1.5 + Math.sin(a * .6), 4.4, 3); FX.uniforms.medo.value = .12; if (Math.random() < dt / 7) piscT = .5; let k = 1; if (piscT > 0) { piscT -= dt; k = Math.random() < .5 && !A.flash ? .3 : 1 } luz.loja = k; luz.patio = k; luz.letra = 1 }
   golpe = Math.max(0, golpe - dt * 1.5); FX.uniforms.golpe.value = golpe; aplicaLuz(G && G.para ? 1 : 0);
   let a = 0; if (G) for (const e of G.ev) if (e.p && Math.hypot(e.p.position.x - 3.9, e.p.position.z) < 1.7) a = -1.35; if (Math.hypot(cam.position.x - 3.9, cam.position.z) < 1.6 && modo === 'jogo') a = -1.35; P.porta.rotation.y = lerp(P.porta.rotation.y, a, Math.min(1, dt * 5));
-  P.lanterna.intensity = luzMao && modo === 'jogo' ? 70 : 0; const d = cam.getWorldDirection(V()); P.lanterna.position.copy(cam.position).add(V(d.z * -.2, -.2, d.x * .2)); P.lanterna.target.position.copy(cam.position).addScaledVector(d, 8); Som.ouvinte(cam.position.x, cam.position.z, d.x, d.z);
+  P.lanterna.intensity = luzMao && modo === 'jogo' ? 26 : 0; const d = cam.getWorldDirection(V()); P.lanterna.position.copy(cam.position).add(V(d.z * -.2, -.2, d.x * .2)); P.lanterna.target.position.copy(cam.position).addScaledVector(d, 8); Som.ouvinte(cam.position.x, cam.position.z, d.x, d.z);
 }
 function desenha() {
   const c = camI >= 0 ? cctv[camI] : cam; U.cam.value.copy(c.position); R.shadowMap.needsUpdate = fr % (A.quali === 'ultra' ? 1 : 3) === 0; rp.camera = c; FX.uniforms.cv.value = camI >= 0 ? 1 : 0;

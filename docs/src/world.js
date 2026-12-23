@@ -89,7 +89,7 @@ function loja() {
   const md = mat(0x4a3324, .6), tp = mat(0x23262a, .35, .3);
   box(.7, .98, 3.8, md, -2.9, .5, -2.75, L, { c: 1 }); box(.84, .06, 3.95, tp, -2.9, 1.02, -2.75, L); box(2.9, .98, .5, md, -4.5, .5, -.42, L, { c: 1 }); box(2.9, .06, .6, tp, -4.5, 1.02, -.42, L);
   // caixa registradora
-  const cx = new THREE.Group(); cx.position.set(-2.95, 1.05, -2.1); L.add(cx); box(.42, .16, .42, mat(0x2d3034, .5, .3), 0, .08, 0, cx); box(.2, .2, .36, mat(0x383c40, .5), .08, .26, 0, cx).rotation.z = -.5; const vis = box(.02, .1, .24, emi(0x4dffa0, 1.1), .15, .43, 0, cx, { ns: 1 }); P.caixa = cx;
+  const cx = new THREE.Group(); cx.position.set(-2.95, 1.05, -1.25); L.add(cx); box(.42, .16, .42, mat(0x2d3034, .5, .3), 0, .08, 0, cx); box(.2, .2, .36, mat(0x383c40, .5), .08, .26, 0, cx).rotation.z = -.5; const vis = box(.02, .1, .24, emi(0x4dffa0, 1.1), .15, .43, 0, cx, { ns: 1 }); P.caixa = cx;
   // monitor das câmeras
   P.rt = new THREE.WebGLRenderTarget(384, 216); const mon = new THREE.Group(); mon.position.set(-3.6, 1.05, -.5); mon.rotation.y = .5; L.add(mon); box(.74, .52, .42, mat(0x1b1c1e, .6), 0, .32, .06, mon); box(.3, .06, .3, mat(0x1b1c1e, .6), 0, .03, .06, mon); const sc = new THREE.Mesh(new THREE.PlaneGeometry(.62, .4), new THREE.MeshBasicMaterial({ map: P.rt.texture, color: 0xb8ffd0 })); sc.position.set(0, .33, -.153); sc.rotation.y = Math.PI; mon.add(sc); P.monitor = mon; P.telinha = sc;
   // telefone vermelho
@@ -207,8 +207,8 @@ export function pessoa(o = {}) {
   const add = (geo, m, x, y, z, pai = g) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.castShadow = true; pai.add(q); return q }, cap = (r, h) => new THREE.CapsuleGeometry(r, h, 5, 12);
   const larg = o.larg ?? 1, membro = (x, y, r, h, m) => { const j = new THREE.Group(); j.position.set(x, y, 0); g.add(j); add(cap(r, h), m, 0, -h / 2 - r * .4, 0, j); const k = new THREE.Group(); k.position.y = -h - r; j.add(k); add(cap(r * .84, h), m, 0, -h / 2 - r * .2, 0, k); return { j, k, h } };
   g.pe = membro(-.1 * larg, .92, .085, .3, cal); g.pd = membro(.1 * larg, .92, .085, .3, cal); for (const p of [g.pe, g.pd]) { const s = add(cap(.055, .13), sap, 0, -.44, .05, p.k); s.rotation.x = Math.PI / 2 }
-  const t = add(cap(.17, .34), cam, 0, 1.2, 0); t.scale.set(1.12 * larg, 1, .74 * larg); add(cap(.15, .06), cal, 0, .95, 0).scale.set(1.1 * larg, 1, .8 * larg); const om = add(cap(.075, .3), cam, 0, 1.42, 0); om.rotation.z = Math.PI / 2;
-  g.be = membro(-.24 * larg, 1.42, .058, .2, cam); g.bd = membro(.24 * larg, 1.42, .058, .2, cam); for (const b of [g.be, g.bd]) { const m = add(new THREE.SphereGeometry(.05, 10, 8), pele, 0, -.32, .01, b.k); m.scale.set(.8, 1.4, .6); b.j.rotation.z = b === g.be ? -.07 : .07 }
+  const t = add(cap(.17, .34), cam, 0, 1.2, 0); t.scale.set(1.08 * larg, 1, .66 * larg); add(cap(.15, .06), cal, 0, .95, 0).scale.set(1.1 * larg, 1, .8 * larg); const om = add(cap(.078, .29 * larg), cam, 0, 1.42, 0); om.rotation.z = Math.PI / 2;
+  g.be = membro(-.212 * larg, 1.42, .06, .2, cam); g.bd = membro(.212 * larg, 1.42, .06, .2, cam); for (const b of [g.be, g.bd]) { const m = add(new THREE.SphereGeometry(.05, 10, 8), pele, 0, -.32, .01, b.k); m.scale.set(.8, 1.4, .6); b.j.rotation.z = b === g.be ? -.07 : .07 }
   add(new THREE.CylinderGeometry(.052, .062, .12, 10), pele, 0, 1.52, 0);
   const c = new THREE.Group(); c.position.y = 1.67; g.add(c); g.cabeca = c;
   const hd = add(new THREE.SphereGeometry(.115, 22, 18), pele, 0, 0, 0, c); hd.scale.set(.88, 1.18, .98); add(new THREE.SphereGeometry(.07, 14, 10), pele, 0, -.075, .03, c).scale.set(.95, .75, .9); add(new THREE.ConeGeometry(.02, .055, 8), pele, 0, -.012, .115, c).rotation.x = -.35;
