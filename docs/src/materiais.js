@@ -8,10 +8,10 @@ const fb = (x, y, p, s, o = 4) => { let a = .5, r = 0, w = 0; for (let i = 0; i 
 const pi2 = Math.PI * 2, cl = v => Math.max(0, Math.min(1, v));
 // cada receita devolve [altura, rugosidade 0 a 1] para x,y em 0..1; tam é o lado do ladrilho em metros
 const REC = {
-  tecido: { tam: .07, f: 1.5, h: (x, y) => { const a = Math.sin(x * pi2 * 14), b = Math.sin(y * pi2 * 14), t = ((x * 14 | 0) + (y * 14 | 0)) & 1; return [(t ? Math.abs(a) : Math.abs(b)) * .55 + rv(x * 64, y * 64, 64, 3) * .3 + fb(x, y, 4, 9) * .25, .86 + rv(x * 32, y * 32, 32, 5) * .14] } },
+  tecido: { tam: .05, f: .7, h: (x, y) => { const a = Math.sin(x * pi2 * 14), b = Math.sin(y * pi2 * 14), t = ((x * 14 | 0) + (y * 14 | 0)) & 1; return [(t ? Math.abs(a) : Math.abs(b)) * .55 + rv(x * 64, y * 64, 64, 3) * .3 + fb(x, y, 4, 9) * .25, .86 + rv(x * 32, y * 32, 32, 5) * .14] } },
   pele: { tam: .06, f: .7, h: (x, y) => { let m = 9; const c = 18, xi = x * c, yi = y * c, t1 = tab(c, 11), t2 = tab(c, 12); for (let j = -1; j < 2; j++)for (let i = -1; i < 2; i++) { const a = Math.floor(xi) + i, b = Math.floor(yi) + j, k = ((b % c) + c) % c * c + ((a % c) + c) % c; m = Math.min(m, Math.hypot(a + t1[k] - xi, b + t2[k] - yi)) } return [cl(m * 1.2), .78 + fb(x, y, 4, 13) * .22] } },
-  plastico: { tam: .4, f: .55, h: (x, y) => { const g = fb(x, y, 32, 21, 3), r = Math.abs(fb(x, y, 3, 25) - .5) < .012 ? 1 : 0; return [g * .4 - r * .25, .66 + fb(x, y, 5, 28) * .34 + r * .1] } },
-  pintura: { tam: .5, f: .28, h: (x, y) => { const o = fb(x, y, 20, 31, 2), l = cl((fb(x, y, 5, 35, 5) - .66) * 14); return [o * .5 - l * .5, .6 + fb(x, y, 6, 37) * .25 + l * .3] } },
+  plastico: { tam: .4, f: .55, h: (x, y) => { const g = fb(x, y, 32, 21, 3), r = Math.abs(fb(x, y, 3, 25) - .5) < .012 ? 1 : 0; return [g * .3 - r * .03, .66 + fb(x, y, 5, 28) * .34 + r * .1] } },
+  pintura: { tam: .5, f: .28, h: (x, y) => { const o = fb(x, y, 20, 31, 2), l = cl((fb(x, y, 5, 35, 5) - .66) * 14); return [o * .5 - l * .15, .6 + fb(x, y, 6, 37) * .25 + l * .3] } },
   escovado: { tam: .35, f: .2, h: (x, y) => { const a = rv(x * 4, y * 128, 4, 41, 128) * .6 + rv(x * 8, y * 64, 8, 43, 64) * .4; return [a * .5, .55 + a * .25 + fb(x, y, 4, 45) * .3] } },
   borracha: { tam: .16, f: .45, h: (x, y) => [rv(x * 64, y * 64, 64, 51) * .7 + fb(x, y, 8, 52) * .15, .8 + fb(x, y, 6, 54) * .2] },
   vidro: { tam: 1.3, f: .05, h: (x, y) => { const m = cl((fb(x, y, 4, 61, 5) - .46) * 3.4); return [.5, .72 + m * .28] } },

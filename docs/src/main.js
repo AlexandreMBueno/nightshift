@@ -10,7 +10,8 @@ const le = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('
 const movel = matchMedia('(pointer:coarse)').matches;
 
 /* ---------- Configurações ---------- */
-const A = le('ajustes', { geral: 80, fx: 90, amb: 80, mus: 45, sens: 100, invY: false, fov: 72, brilho: 100, quali: movel ? 'baixa' : 'alta', auto: true, fita: 'leve', mov: 60, flash: false, balanco: true, dicas: true, fps: false });
+const A = le('ajustes', { geral: 80, fx: 90, amb: 80, mus: 45, sens: 100, invY: false, fov: 72, brilho: 100, quali: movel ? 'baixa' : 'alta', auto: true, fita: 'leve', mov: 25, flash: false, balanco: true, dicas: true, fps: false });
+if (!A.v) { A.v = 2; A.mov = Math.min(A.mov, 25) } // quem jogou a versão anterior fica com o borrão de movimento mais leve
 const J = le('jogo', { noite: 1, dif: 'padrao', recorde: 0, finais: [] });
 const DIFS = {
   leve: { n: 'Turno leve', d: 'Erros custam pouco, a madrugada é tranquila e o jogo avisa quando algo está errado.', dano: .55, dur: 330, gap: 9, p: -.08, luz: 40 },
@@ -25,11 +26,13 @@ const cam = new THREE.PerspectiveCamera(72, 1, .06, 900); cam.rotation.order = '
 const cctv = [['CAM 1  LOJA', [5.7, 3.1, -.6], [-3, .9, -3.4], 74], ['CAM 2  PORTA', [2.2, 3.05, .3], [4.6, .9, 3.4], 82], ['CAM 3  BOMBAS', [-6.6, 4.3, 2.2], [1.6, .3, 9.4], 74], ['CAM 4  FUNDOS', [-3.9, 2.75, -7.25], [-1.8, 1.05, -9.3], 84]].map(([n, p, a, f]) => { const c = new THREE.PerspectiveCamera(f, 16 / 9, .06, 900); c.position.set(...p); c.lookAt(...a); c.layers.enable(2); c.n = n; return c });
 const img = new Imagem(R, scene, cenaFx), FX = { uniforms: img.FX };
 // escala: resolução interna. O acúmulo temporal reconstrói a imagem na resolução da tela.
+// px: teto de pontos na tela. min: até onde a resolução dinâmica pode descer.
 const QUALI = {
-  baixa: { escala: .5, passos: 0, vol: 0, ao: 1, dpr: 1 }, media: { escala: .59, passos: 10, vol: 6, ao: 1, dpr: 1 },
-  alta: { escala: .7, passos: 16, vol: 8, ao: 2, dpr: 1.5 }, ultra: { escala: 1, passos: 28, vol: 14, ao: 3, dpr: 2 } };
+  baixa: { px: 1.5e6, escala: .62, min: .5, passos: 0, vol: 0, ao: 1, somb: [4, 5] }, media: { px: 2.7e6, escala: .67, min: .5, passos: 10, vol: 6, ao: 1, somb: [4, 6] },
+  alta: { px: 3.2e6, escala: .77, min: .55, passos: 14, vol: 8, ao: 2, somb: [5, 8] }, ultra: { px: 6e6, escala: 1, min: .7, passos: 28, vol: 14, ao: 3, somb: [6, 12] } };
+let esc = 1, teto = 1, tetoT = 0;
 function ajusta() {
-  const q = QUALI[A.quali] || QUALI.alta, pr = Math.min(devicePixelRatio, q.dpr), w = Math.max(320, innerWidth * pr | 0), h = Math.max(180, innerHeight * pr | 0); R.setPixelRatio(1); R.setSize(w, h, false); img.tamanho(w, h, { ...q, mb: A.mov / 50 });
+  const q = QUALI[A.quali] || QUALI.alta, pr = Math.min(devicePixelRatio, Math.sqrt(q.px / (innerWidth * innerHeight))), w = Math.max(320, innerWidth * pr | 0), h = Math.max(180, innerHeight * pr | 0); R.setPixelRatio(1); R.setSize(w, h, false); const nova = [w, h, A.quali].join(); if (nova !== ajusta.u) { ajusta.u = nova; esc = teto = 1; img.tamanho(w, h, q) } img.op.mb = A.mov / 50;
   cam.aspect = innerWidth / innerHeight; cam.fov = A.fov; cam.updateProjectionMatrix(); for (const c of cctv) { c.aspect = cam.aspect; c.updateProjectionMatrix() }
   const sm = A.quali === 'ultra' ? 2048 : 1024; for (const l of P.comSombra || []) { const v = A.quali !== 'baixa' || P.spots.includes(l); if (l.castShadow !== v) l.castShadow = v; if (l.shadow.mapSize.x !== sm) { l.shadow.mapSize.set(sm, sm); l.shadow.map?.dispose(); l.shadow.map = null } l.shadow.needsUpdate = true }
   FX.uniforms.br.value = A.brilho / 100; FX.uniforms.fita.value = { nao: 0, leve: .4, forte: 1.3 }[A.fita]; $('#fps').hidden = !A.fps;
@@ -219,8 +222,8 @@ function direcao(dt) {
 /* ---------- Início e fim ---------- */
 function papelT(c, w, h) { c.fillStyle = '#cfc4a8'; c.fillRect(0, 0, w, h); c.fillStyle = '#2a2118'; c.font = '700 34px Courier Prime'; c.fillText('REGRAS DO TURNO', 34, 58); c.font = '400 19px Courier Prime'; let y = 96; REGRAS.filter(r => r[0] <= G.noite).forEach((r, i) => { let l = i + 1 + '. '; for (const p of r[1].split(' ')) { if (c.measureText(l + p).width > w - 66) { c.fillText(l, 34, y); y += 23; l = '   ' } l += p + ' ' } c.fillText(l, 34, y); y += 30 }) }
 const estS = new THREE.Scene(); { const a = new THREE.DirectionalLight(0xfff0e0, 3); a.position.set(1, 1.5, 2); estS.add(a, new THREE.HemisphereLight(0xb8c0d0, 0x40362c, 1.6)); estS.background = new THREE.Color(0x6e6a60) }
-const fotoRT = new THREE.WebGLRenderTarget(256, 256);
-function cartaz(p) { const m = pessoa(p.c); scene.remove(m); estS.add(m); const c = new THREE.PerspectiveCamera(24, 1, .1, 10); c.position.set(.1, 1.62, 1.75); c.lookAt(0, 1.55, 0); img.avulso(estS, c, fotoRT); estS.remove(m); solta(m);
+const fotoRT = new THREE.WebGLRenderTarget(640, 640, { samples: 4 });
+function cartaz(p) { const m = pessoa(p.c); scene.remove(m); estS.add(m); const c = new THREE.PerspectiveCamera(24, 1, .1, 10); c.position.set(.1, 1.62, 1.75); c.lookAt(0, 1.55, 0); img.avulso(estS, c, fotoRT, 1); estS.remove(m); solta(m);
   P.cartaz.material.map = tela(360, 500, (g, w, h) => { g.fillStyle = '#d8d3c4'; g.fillRect(0, 0, w, h); g.fillStyle = '#8f1a10'; g.textAlign = 'center'; g.font = '800 50px Barlow Condensed'; g.fillText('DESAPARECIDO', w / 2, 56); g.fillStyle = '#1c1814'; g.font = '700 38px Barlow Condensed'; g.fillText(p.nome, w / 2, 402); g.font = '500 23px Barlow Condensed'; const q = p.d.split(' '); let l = '', y = 436; for (const s of q) { if (g.measureText(l + s).width > w - 40) { g.fillText(l, w / 2, y); y += 26; l = '' } l += s + ' ' } g.fillText(l, w / 2, y) }); P.cartaz.material.needsUpdate = true; if (!P.foto) { P.foto = new THREE.Mesh(new THREE.PlaneGeometry(.52, .54), new THREE.MeshStandardMaterial({ map: fotoRT.texture, roughness: .8 })); P.foto.position.set(0, .06, .006); P.cartaz.add(P.foto) } }
 function comeca(noite, semfim) {
   Som.liga(); limpa(); const sacos = {}; G = { noite, semfim, h: 0, t: 0, calma: 100, caixa: 0, atend: 0, certas: 0, erradas: 0, recusas: 0, davi: 0, rep: 0, feitos: 0, seqR: 0, seqN: 0, prox: 9, ev: [], efeitos: [], m: {}, radio: 1, cafe: 0, proc: PROC[noite % 3], saca: (k, l) => { if (!sacos[k] || !sacos[k].length) sacos[k] = [...l].sort(() => Math.random() - .5); return sacos[k].pop() } };
@@ -286,7 +289,7 @@ function move(dt) {
 }
 
 /* ---------- Quadro ---------- */
-let dtQ = .016, auT = 0, auN = 0, auP = 0, ul = performance.now(), fr = 0, bat = 0, fpsT = 0, fpsN = 0, relM = -1; const vazioR = [];
+let dtQ = .016, lento = 0, auE = 0, auT = 0, auN = 0, auP = 0, ul = performance.now(), fr = 0, bat = 0, fpsT = 0, fpsN = 0, relM = -1; const vazioR = [];
 function atualiza(dt) {
   G.t += dt; direcao(dt); if (!G || G.fim) return; move(dt); for (let i = G.ev.length - 1; i >= 0; i--) { const e = G.ev[i]; if (e && e.up(dt)) { e.fim(); G?.ev.splice(G.ev.indexOf(e), 1) } if (!G || G.fim) return } interage(dt); if (!G || G.fim) return;
   if (fala) { if (fala.i < fala.txt.length) { fala.i += dt * 48; fala.p.textContent = fala.txt.slice(0, fala.i | 0) } fala.t -= dt; if (fala.t < 0 || (fala.pos && Math.hypot(fala.pos[0] - eu.x, fala.pos[1] - eu.z) > 5.5)) cala() }
@@ -295,11 +298,13 @@ function atualiza(dt) {
   bat -= dt; if (bat < 0 && m > .45) { bat = lerp(1.25, .55, m); Som.toca('coracao', null, m) } if (m > .6 && Math.random() < dt / 9) Som.toca('sussurro', [eu.x + rnd(-1, 1), eu.z + rnd(-1, 1)], 1.2);
   let k = 1; if (piscT > 0) { piscT -= dt; k = A.flash ? .6 : Math.random() < .5 ? rnd(0, .35) : 1; if (Math.random() < .06) Som.toca('pisca', null, .5) } const g = G.escuro || G.breu ? 0 : k; luz.loja = g * (G.para ? .5 : 1); luz.patio = g * (G.para ? .12 : 1); luz.letra = G.escuro ? 0 : G.breu ? (Math.random() < .04 ? .3 : 1) : 1; if (!G.breu) U.aurora.value = clamp((G.h - 5.3) / .7) * .8;
   const hh = G.para ? 3 : G.h | 0, mm = G.para ? 33 : (G.h % 1) * 60 | 0; if (mm !== relM) { relM = mm; $('#hora b').textContent = hh + ':' + String(mm).padStart(2, '0'); P.relT.redesenha((c, w) => { c.fillStyle = '#e6e0d0'; c.fillRect(0, 0, w, w); c.strokeStyle = '#1a1512'; c.lineWidth = 12; c.beginPath(); c.arc(128, 128, 118, 0, 7); c.stroke(); for (let i = 0; i < 12; i++) { c.save(); c.translate(128, 128); c.rotate(i * Math.PI / 6); c.fillStyle = '#1a1512'; c.fillRect(-3, -106, 6, 18); c.restore() } const p = (a, l, e) => { c.save(); c.translate(128, 128); c.rotate(a); c.fillRect(-e / 2, -l, e, l + 12); c.restore() }; p((hh + mm / 60) * Math.PI / 6, 58, 10); p(mm * Math.PI / 30, 88, 6) }) }
-  $('#hora span').textContent = (G.semfim ? 'Madrugada ' : 'Noite ') + G.noite + ', ' + CL[W.k].n.toLowerCase(); $('#caixa').textContent = (G.caixa < 0 ? '-' : '') + 'R$ ' + Math.abs(G.caixa); $('#calma u').style.width = G.calma + '%'; $('#calma').className = G.calma < 35 ? 'mal' : ''; if (camI >= 0) $('#cam em').textContent = `23/12  0${hh}:${String(mm).padStart(2, '0')}:${String(T * 1.0 % 60 | 0).padStart(2, '0')}`; FX.uniforms.medo.value = lerp(FX.uniforms.medo.value, clamp(m * 1.1 - .15) + (G.para ? .35 : 0), Math.min(1, dt * 2));
+  $('#hora span').textContent = (G.semfim ? 'Madrugada ' : 'Noite ') + G.noite + ', ' + CL[W.k].n.toLowerCase(); if (P.caixaV !== G.caixa) { P.caixaV = G.caixa; P.caixaT.redesenha((c, w, h) => { c.fillStyle = '#04140c'; c.fillRect(0, 0, w, h); c.fillStyle = '#6dffb4'; c.font = '700 62px Barlow Condensed'; c.textAlign = 'right'; c.fillText(G.caixa + ',00', w - 18, 70) }) } $('#caixa').textContent = (G.caixa < 0 ? '-' : '') + 'R$ ' + Math.abs(G.caixa); $('#calma u').style.width = G.calma + '%'; $('#calma').className = G.calma < 35 ? 'mal' : ''; if (camI >= 0) $('#cam em').textContent = `23/12  0${hh}:${String(mm).padStart(2, '0')}:${String(T * 1.0 % 60 | 0).padStart(2, '0')}`; FX.uniforms.medo.value = lerp(FX.uniforms.medo.value, clamp(m * 1.1 - .15) + (G.para ? .35 : 0), Math.min(1, dt * 2));
 }
 function quadro(agora) {
   requestAnimationFrame(quadro); const dt = Math.min(.05, (agora - ul) / 1000); ul = agora; dtQ = dt; fr++; if (A.fps) { fpsT += dt; fpsN++; if (fpsT > .5) { $('#fps').textContent = Math.round(fpsN / fpsT); fpsT = fpsN = 0 } }
-  if (A.auto && modo === 'jogo' && !document.hidden) { auT += dt; auN++; if (auT > 3) { const q = auN / auT; auT = auN = 0; if (q < 42 && auP++ > 0) { const l = ['baixa', 'media', 'alta', 'ultra'], i = l.indexOf(A.quali); if (i > 0) { A.quali = l[i - 1]; auP = 0; grava('ajustes', A); ajusta() } } } }
+  if (modo === 'jogo' && !document.hidden) { if (dt < .045 || ++auE > 4) { auT += dt; auN++ } if (auT > 1.2) { const f = auN / auT, q = QUALI[A.quali], mn = q.min / q.escala; auT = auN = auE = 0; lento = f < 52 ? lento + 1 : 0; // resolução dinâmica: cede pontos antes de perder quadros
+    if (lento) { if (lento < 2) { } else if (esc > mn) { auP = 0; esc = Math.max(mn, esc * clamp(f / 58, .82, .96)); teto = esc; tetoT = T + 14; img.interno(q.escala * esc) } else if (A.auto && f < 42 && ++auP > 3) { const l = ['baixa', 'media', 'alta', 'ultra'], i = l.indexOf(A.quali); auP = 0; if (i > 0) { A.quali = l[i - 1]; grava('ajustes', A); ajusta() } } }
+    else { auP = 0; if (f > 58.5 && esc < 1 && (esc * 1.05 < teto || T > tetoT)) { esc = Math.min(1, esc * 1.05); img.interno(q.escala * esc) } } } }
   if (modo !== 'pausa') passo(dt); desenha()
 }
 function passo(dt) {
