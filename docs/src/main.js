@@ -1,18 +1,16 @@
 // O turno: câmera, interações, eventos e finais.
 import * as THREE from 'three';
-import { EffectComposer } from '../vendor/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from '../vendor/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from '../vendor/addons/postprocessing/UnrealBloomPass.js';
-import { scene, muros, P, U, monta, objetos, pessoa, anima, camadas, solta, carro, luz, aplicaLuz, tela, box, mat, rnd, pick, clamp } from './world.js';
+import { Imagem, G as GU } from './render.js';
+import { scene, cenaFx, muros, P, U, monta, objetos, pessoa, anima, camadas, solta, carro, luz, aplicaLuz, tela, box, mat, rnd, pick, clamp } from './world.js';
 import { Som } from './audio.js';
 import { REGRAS, OSMAR, DAVI, FONE, FONE_RUIM, CLIENTES, REPETE, RUINS, MOTOR, FIM } from './dados.js';
+let carregou = false; THREE.DefaultLoadingManager.onLoad = () => carregou = true; THREE.DefaultLoadingManager.onStart = () => carregou = false;
 const $ = s => document.querySelector(s), V = (x, y, z) => new THREE.Vector3(x, y, z), lerp = (a, b, t) => a + (b - a) * t;
 const le = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem('nightshift.' + k) || '{}') } } catch { return { ...d } } }, grava = (k, v) => { try { localStorage.setItem('nightshift.' + k, JSON.stringify(v)) } catch { } };
 const movel = matchMedia('(pointer:coarse)').matches;
 
 /* ---------- Configurações ---------- */
-const A = le('ajustes', { geral: 80, fx: 90, amb: 80, mus: 45, sens: 100, invY: false, fov: 72, brilho: 100, quali: movel ? 'baixa' : 'alta', auto: true, fita: 'leve', flash: false, balanco: true, dicas: true, fps: false });
+const A = le('ajustes', { geral: 80, fx: 90, amb: 80, mus: 45, sens: 100, invY: false, fov: 72, brilho: 100, quali: movel ? 'baixa' : 'alta', auto: true, fita: 'leve', mov: 60, flash: false, balanco: true, dicas: true, fps: false });
 const J = le('jogo', { noite: 1, dif: 'padrao', recorde: 0, finais: [] });
 const DIFS = {
   leve: { n: 'Turno leve', d: 'Erros custam pouco, a madrugada é tranquila e o jogo avisa quando algo está errado.', dano: .55, dur: 330, gap: 9, p: -.08, luz: 40 },
@@ -22,36 +20,19 @@ const DIFS = {
 };
 
 /* ---------- Render ---------- */
-const R = new THREE.WebGLRenderer({ canvas: $('#c'), powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping;
-const cam = new THREE.PerspectiveCamera(72, 1, .05, 900); cam.rotation.order = 'YXZ'; cam.layers.enable(1);
-const cctv = [['CAM 1  LOJA', [5.7, 3.1, -.6], [-3, .9, -3.4], 74], ['CAM 2  PORTA', [2.2, 3.05, .3], [4.6, .9, 3.4], 82], ['CAM 3  BOMBAS', [-6.6, 4.3, 2.2], [1.6, .3, 9.4], 74], ['CAM 4  FUNDOS', [-3.9, 2.75, -7.25], [-1.8, 1.05, -9.3], 84]].map(([n, p, a, f]) => { const c = new THREE.PerspectiveCamera(f, 16 / 9, .05, 900); c.position.set(...p); c.lookAt(...a); c.layers.enable(2); c.n = n; return c });
-const comp = new EffectComposer(R, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: movel ? 0 : 2 })), rp = new RenderPass(scene, cam), bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .5, .55, .92);
-const FX = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, t: U.t, medo: { value: 0 }, cv: { value: 0 }, fita: { value: .4 }, br: { value: 1 }, golpe: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
-  vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform float t,medo,cv,fita,br,golpe;uniform vec2 res;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec2 u=v,q=u-.5;float d=dot(q,q);
-if(cv>.5){u=.5+q*(1.+d*.35);float l=step(.994,h(vec2(floor(u.y*90.),floor(t*9.))));u.x+=l*.02;}
-u+=q*d*medo*.09*sin(t*1.7);float ln=floor(u.y*240.);u.x+=(h(vec2(ln,floor(t*24.)))-.5)*.0016*fita*(1.+medo*3.+golpe*26.);
-float ca=(.0008+.0016*fita+.005*medo*d*4.+.014*golpe);
-vec3 c=vec3(texture2D(tDiffuse,u+q*ca*2.).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-q*ca*2.).b);
-c=aces(c*br*1.25);c=pow(c,vec3(1./2.2));
-float g=dot(c,vec3(.3,.59,.11));c=mix(c,vec3(g)*vec3(1.04,.98,.93),medo*.55);
-c=mix(c,c*c*(3.-2.*c),.32);
-if(cv>.5){g=pow(g,.8)*1.25;c=vec3(g*.72,g,g*.8)*(.86+.14*sin(u.y*res.y*1.5))+.02;c*=step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.);}
-float n=h(u*res*.5+fract(t)*91.);c+=(n-.5)*(.03+.05*fita+.09*medo+cv*.1);
-c*=1.-d*(.75+medo*1.1);c.r+=golpe*.12;gl_FragColor=vec4(c,1.);}`
-}); FX.renderToScreen = true;
-// valores inválidos viram preto antes do brilho, senão ele espalha a mancha
-const limpo = new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 v;uniform sampler2D tDiffuse;void main(){vec3 c=texture2D(tDiffuse,v).rgb;bvec3 b=lessThan(abs(c),vec3(1e4));gl_FragColor=vec4(b.x&&b.y&&b.z?clamp(c,0.,40.):vec3(0.),1.);}' });
-comp.addPass(rp); comp.addPass(limpo); comp.addPass(bloom); comp.addPass(FX);
+const R = new THREE.WebGLRenderer({ canvas: $('#c'), powerPreference: 'high-performance', antialias: false, depth: false, stencil: false }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; R.toneMapping = THREE.NoToneMapping;
+const cam = new THREE.PerspectiveCamera(72, 1, .06, 900); cam.rotation.order = 'YXZ'; cam.layers.enable(1);
+const cctv = [['CAM 1  LOJA', [5.7, 3.1, -.6], [-3, .9, -3.4], 74], ['CAM 2  PORTA', [2.2, 3.05, .3], [4.6, .9, 3.4], 82], ['CAM 3  BOMBAS', [-6.6, 4.3, 2.2], [1.6, .3, 9.4], 74], ['CAM 4  FUNDOS', [-3.9, 2.75, -7.25], [-1.8, 1.05, -9.3], 84]].map(([n, p, a, f]) => { const c = new THREE.PerspectiveCamera(f, 16 / 9, .06, 900); c.position.set(...p); c.lookAt(...a); c.layers.enable(2); c.n = n; return c });
+const img = new Imagem(R, scene, cenaFx), FX = { uniforms: img.FX };
+// escala: resolução interna. O acúmulo temporal reconstrói a imagem na resolução da tela.
+const QUALI = {
+  baixa: { escala: .5, passos: 0, vol: 0, ao: 1, dpr: 1 }, media: { escala: .59, passos: 10, vol: 6, ao: 1, dpr: 1 },
+  alta: { escala: .7, passos: 16, vol: 8, ao: 2, dpr: 1.5 }, ultra: { escala: 1, passos: 28, vol: 14, ao: 3, dpr: 2 } };
 function ajusta() {
-  const q = { baixa: .6, media: .85, alta: 1, ultra: 1.5 }[A.quali], pr = Math.min(devicePixelRatio, 2) * q; R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight, false); comp.setPixelRatio(pr); comp.setSize(innerWidth, innerHeight);
+  const q = QUALI[A.quali] || QUALI.alta, pr = Math.min(devicePixelRatio, q.dpr), w = Math.max(320, innerWidth * pr | 0), h = Math.max(180, innerHeight * pr | 0); R.setPixelRatio(1); R.setSize(w, h, false); img.tamanho(w, h, { ...q, mb: A.mov / 50 });
   cam.aspect = innerWidth / innerHeight; cam.fov = A.fov; cam.updateProjectionMatrix(); for (const c of cctv) { c.aspect = cam.aspect; c.updateProjectionMatrix() }
-  bloom.enabled = A.quali !== 'baixa'; for (const l of P.spots || []) l.castShadow = A.quali !== 'baixa'; if (P.pontos) P.pontos[0].castShadow = A.quali === 'ultra';
-  FX.uniforms.br.value = A.brilho / 100; FX.uniforms.fita.value = { nao: 0, leve: .4, forte: 1.3 }[A.fita]; FX.uniforms.res.value.set(innerWidth, innerHeight); $('#fps').hidden = !A.fps;
+  const sm = A.quali === 'ultra' ? 2048 : 1024; for (const l of P.comSombra || []) { const v = A.quali !== 'baixa' || P.spots.includes(l); if (l.castShadow !== v) l.castShadow = v; if (l.shadow.mapSize.x !== sm) { l.shadow.mapSize.set(sm, sm); l.shadow.map?.dispose(); l.shadow.map = null } l.shadow.needsUpdate = true }
+  FX.uniforms.br.value = A.brilho / 100; FX.uniforms.fita.value = { nao: 0, leve: .4, forte: 1.3 }[A.fita]; $('#fps').hidden = !A.fps;
   Som.volumes({ geral: A.geral / 100, fx: A.fx / 100, amb: A.amb / 100, mus: A.mus / 100 });
 }
 addEventListener('resize', ajusta);
@@ -95,12 +76,11 @@ function upClima(dt) {
   U.chuva.value = W.c; U.areia.value = W.a; U.vento.value += dt * W.v * 3; U.nuvem.value = W.nv; U.verm.value = W.vm; scene.fog.density = W.f;
   W.t -= dt; if (W.t < 0) { W.t = rnd(45, 80); const n = G ? G.noite : 1; const l = ['limpo', 'vento', 'chuva', 'limpo', 'poeira', 'tempestade']; if (n >= 2) l.push('neblina', 'tempestade'); if (n >= 3) l.push('neblina', 'vermelha'); let k; do k = pick(l); while (k === W.k); clima(k) }
   if (W.k === 'tempestade' && W.c > .6 && Math.random() < dt / 9) { W.raio = 1; const d = rnd(.3, 2); setTimeout(() => Som.toca('trovao', [rnd(-30, 30), 40], 1.2), d * 1000); if (G && !G.escuro && Math.random() < .12) pisca(1) }
-  W.raio = Math.max(0, W.raio - dt * 2.6); const r = A.flash ? 0 : W.raio * (W.raio > .75 || W.raio < .5 ? 1 : .2); U.raio.value = r;
-  const au = U.aurora.value; scene.fog.color.setRGB(.013 + W.a * .06 + W.vm * .03 + r * .07 + au * .3 + W.f * .28, .019 + W.a * .037 + r * .09 + au * .2 + W.f * .3, .034 + W.a * .012 - W.vm * .015 + r * .15 + au * .2 + W.f * .36); P.hemi.intensity = .34 + r * 5 + au * 1.7; P.hemi.color.setRGB(.36 + W.vm * .5 + au * .5, .45 - W.vm * .25 + au * .2, .66 - W.vm * .45); P.lua.intensity = .35 * (1 - W.nv * .6) + r * 2.4 + W.vm * .4; P.lua.color.setRGB(.56 + W.vm * .44, .69 - W.vm * .5, .91 - W.vm * .8);
-  P.chao.roughness = P.asfalto[0].roughness = 1 - W.molhado * .72; P.chao.color.setScalar(.36 * (1 - W.molhado * .45)); if (estr) { estr.roughness = 1 - W.molhado * .7 }
+  W.raio = Math.max(0, W.raio - dt * 2.6); const r = A.flash ? 0 : W.raio * (W.raio > .75 || W.raio < .5 ? 1 : .2); U.raio.value = r; U.nevoa.value = W.f;
+  const au = U.aurora.value; scene.fog.color.setRGB(.013 + W.a * .06 + W.vm * .03 + r * .07 + au * .3 + W.f * .28, .019 + W.a * .037 + r * .09 + au * .2 + W.f * .3, .034 + W.a * .012 - W.vm * .015 + r * .15 + au * .2 + W.f * .36); P.hemi.intensity = .12 + r * 2.4 + au * .7; P.hemi.color.setRGB(.36 + W.vm * .5 + au * .5, .45 - W.vm * .25 + au * .2, .66 - W.vm * .45); P.lua.intensity = .3 * (1 - W.nv * .6) + r * 2.4 + W.vm * .4; P.lua.color.setRGB(.56 + W.vm * .44, .69 - W.vm * .5, .91 - W.vm * .8);
+  GU.uMolh.value = W.molhado; GU.uPingo.value = W.c; GU.uLuaC.value.set(.05 + W.vm * .1, .062 - W.vm * .03, .085 - W.vm * .06).multiplyScalar(1 - Math.min(.7, W.nv * .5));
   const i = dentro() ? .32 : 1, m = G && G.para ? 0 : 1; Som.nivel('vento', (W.v * .9 + .08) * (dentro() ? .45 : 1) * m); Som.nivel('chuva', W.c * i * m); Som.nivel('areia', W.a * i * m); Som.nivel('grilos', (W.c < .1 && W.a < .2 && !(G && G.obs) ? 1 : 0) * i * m); Som.nivel('luz', dentro() ? luz.loja : luz.patio * .5); Som.nivel('geladeira', dentro() ? luz.loja : 0);
 }
-let estr = null;
 
 /* ---------- Pessoas e carros ---------- */
 const PEL = [0xc99b78, 0x8d5f41, 0x5f3d2a, 0xd9b08f, 0xa87350], CAB = [0x17110d, 0x3b2415, 0x777069, 0x0c0a0a, 0x6a3d1a], CAM = [0x7a2f2a, 0x2f4a6b, 0x4a5a3a, 0x8a8478, 0x33343a, 0xb08a3a, 0x5a3a5f, 0xc2beb2], CHP = [0xa32a20, 0x24425f, 0x22231f, 0x8b7748];
@@ -157,7 +137,7 @@ function veiculo(tipo) {
       else if (f === 'bomba') { if (ench > 0 && !K.KeyE && !this.uso) { const e = ench - pedido; if (e >= -.5) { G.atend++; if (e <= 3) ganha(pedido + 8, `Na conta certa: R$ ${pedido} e R$ 8 de gorjeta`); else ganha(pedido - 10, `Passou do ponto: R$ ${pedido} menos R$ 10`); calma(3); vai() } } this.uso = 0; if (t > 80) { ganha(-5, 'O motorista desistiu: menos R$ 5'); vai() } }
       else if (f === 'vai') { v = Math.min(16, v + dt * 3.2); s += v * dt; if (s > L * .985) return true }
       const u = clamp(s / L, 0, 1), p = cv.getPointAt(u), a = cv.getTangentAt(u); g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(-a.z, a.x); for (const r of g.rodas) r.rotation.z -= v * dt / .34;
-      Som.local('motor', p.x, p.z); Som.freq('motor', 38 + v * 4.4); Som.nivel('motor', olhos && f === 'vai' ? 0 : f === 'bomba' ? .1 : .55 + v * .03, .2); P.farol.intensity = f === 'bomba' ? 0 : 90 * (g.fa.emissiveIntensity / 6); P.farol.position.set(p.x + a.x * 2.4, .8, p.z + a.z * 2.4); P.farol.target.position.set(p.x + a.x * 14, 0, p.z + a.z * 14); if (g.motorista) { let d = Math.atan2(eu.x - p.x, eu.z - p.z) - g.rotation.y - Math.PI / 2; d = Math.atan2(Math.sin(d), Math.cos(d)); g.motorista.cabeca.rotation.y = f === 'para' ? clamp(d, -1.3, 1.3) : 0 }
+      Som.local('motor', p.x, p.z); Som.freq('motor', 38 + v * 4.4); Som.nivel('motor', olhos && f === 'vai' ? 0 : f === 'bomba' ? .1 : .55 + v * .03, .2); P.farol.intensity = f === 'bomba' ? 0 : 420 * (g.fa.emissiveIntensity / 6); P.farol.position.set(p.x + a.x * 2.4, .8, p.z + a.z * 2.4); P.farol.target.position.set(p.x + a.x * 14, 0, p.z + a.z * 14); if (g.motorista) { let d = Math.atan2(eu.x - p.x, eu.z - p.z) - g.rotation.y - Math.PI / 2; d = Math.atan2(Math.sin(d), Math.cos(d)); g.motorista.cabeca.rotation.y = f === 'para' ? clamp(d, -1.3, 1.3) : 0 }
     }, itens() {
       if (fala) return []; const b = P.bombas[i]; if (f === 'para') return vazio ? [{ p: V(b.x, 1.2, 8), r: 2.6, l: 'Abastecer', f: () => { quebra('Não havia ninguém ao volante. Agora há.', 36); vai() } }] : [{ p: V(g.position.x + .2, 1.2, z), r: 3.2, l: 'Falar com o motorista', f: () => conversa() }];
       if (f === 'bomba') return [{ p: V(b.x, 1.2, 8), r: 2.6, l: `Abastecer (R$ ${ench.toFixed(0)} de ${pedido})`, segura: dt => { this.uso = 1; ench = Math.min(pedido + 25, ench + dt * 13); visor(); Som.local('bomba', b.x, 8); Som.nivel('bomba', 1, .05) }, solta: () => Som.nivel('bomba', 0, .1) }]; return []
@@ -209,7 +189,7 @@ function vulto() { // só a câmera vê: alguém atrás de você
 function final() {
   G.finalOn = 1; for (const e of G.ev) { e.fim() } G.ev.length = 0; cala(); fechaCam(); luz.loja = luz.patio = 0; G.breu = 1; Som.toca('apaga', null, 1.3); if (P.coberto) P.coberto.visible = false; muros.splice(muros.indexOf(P.muroCob), 1); aviso('Só o letreiro continua aceso.', 1, 6);
   const g = carro({ tipo: 'seda', cor: 0x8a8272, placa: 'DAVI 333' }); let x = -70, t = 0; g.position.set(x, 0, 10.65);
-  return { canal: 'final', up(dt) { t += dt; if (x < -.5) { const v = clamp((-.4 - x) * .8, .4, 13); x += v * dt; for (const r of g.rodas) r.rotation.z -= v * dt / .34; g.position.set(x, 0, lerp(10.65, 18, clamp((-x - 14) / 30))); Som.local('motor', x, 11); Som.nivel('motor', .7, .2); Som.freq('motor', 40 + v * 4); if (x >= -.5) { Som.toca('buzina', [x, 10.6]); aviso('A porta do carro está aberta.', 1, 6) } } P.farol.intensity = 90; P.farol.position.set(x + 2.4, .8, g.position.z); P.farol.target.position.set(x + 14, 0, g.position.z); if (t % 9 < dt) Som.toca('telefone', [-2.95, -3.3]) }, itens: () => [...(x > -1 ? [{ p: V(x, 1.1, 10.65), r: 3.1, l: 'Entrar no carro', dur: 1.5, f: () => encerra('carona') }] : []), { p: V(-5.9, 1.6, -5.3), r: 2, l: 'Desligar o letreiro', dur: 2.5, f: () => { luz.letra = 0; Som.toca('apaga'); encerra('luz') } }], fim() { solta(g); Som.nivel('motor', 0); P.farol.intensity = 0 } }
+  return { canal: 'final', up(dt) { t += dt; if (x < -.5) { const v = clamp((-.4 - x) * .8, .4, 13); x += v * dt; for (const r of g.rodas) r.rotation.z -= v * dt / .34; g.position.set(x, 0, lerp(10.65, 18, clamp((-x - 14) / 30))); Som.local('motor', x, 11); Som.nivel('motor', .7, .2); Som.freq('motor', 40 + v * 4); if (x >= -.5) { Som.toca('buzina', [x, 10.6]); aviso('A porta do carro está aberta.', 1, 6) } } P.farol.intensity = 420; P.farol.position.set(x + 2.4, .8, g.position.z); P.farol.target.position.set(x + 14, 0, g.position.z); if (t % 9 < dt) Som.toca('telefone', [-2.95, -3.3]) }, itens: () => [...(x > -1 ? [{ p: V(x, 1.1, 10.65), r: 3.1, l: 'Entrar no carro', dur: 1.5, f: () => encerra('carona') }] : []), { p: V(-5.9, 1.6, -5.3), r: 2, l: 'Desligar o letreiro', dur: 2.5, f: () => { luz.letra = 0; Som.toca('apaga'); encerra('luz') } }], fim() { solta(g); Som.nivel('motor', 0); P.farol.intensity = 0 } }
 }
 
 /* ---------- Direção da noite ---------- */
@@ -240,7 +220,7 @@ function direcao(dt) {
 function papelT(c, w, h) { c.fillStyle = '#cfc4a8'; c.fillRect(0, 0, w, h); c.fillStyle = '#2a2118'; c.font = '700 34px Courier Prime'; c.fillText('REGRAS DO TURNO', 34, 58); c.font = '400 19px Courier Prime'; let y = 96; REGRAS.filter(r => r[0] <= G.noite).forEach((r, i) => { let l = i + 1 + '. '; for (const p of r[1].split(' ')) { if (c.measureText(l + p).width > w - 66) { c.fillText(l, 34, y); y += 23; l = '   ' } l += p + ' ' } c.fillText(l, 34, y); y += 30 }) }
 const estS = new THREE.Scene(); { const a = new THREE.DirectionalLight(0xfff0e0, 3); a.position.set(1, 1.5, 2); estS.add(a, new THREE.HemisphereLight(0xb8c0d0, 0x40362c, 1.6)); estS.background = new THREE.Color(0x6e6a60) }
 const fotoRT = new THREE.WebGLRenderTarget(256, 256);
-function cartaz(p) { const m = pessoa(p.c); scene.remove(m); estS.add(m); const c = new THREE.PerspectiveCamera(24, 1, .1, 10); c.position.set(.1, 1.62, 1.75); c.lookAt(0, 1.55, 0); const o = R.getRenderTarget(); R.setRenderTarget(fotoRT); R.render(estS, c); R.setRenderTarget(o); estS.remove(m); solta(m);
+function cartaz(p) { const m = pessoa(p.c); scene.remove(m); estS.add(m); const c = new THREE.PerspectiveCamera(24, 1, .1, 10); c.position.set(.1, 1.62, 1.75); c.lookAt(0, 1.55, 0); img.avulso(estS, c, fotoRT); estS.remove(m); solta(m);
   P.cartaz.material.map = tela(360, 500, (g, w, h) => { g.fillStyle = '#d8d3c4'; g.fillRect(0, 0, w, h); g.fillStyle = '#8f1a10'; g.textAlign = 'center'; g.font = '800 50px Barlow Condensed'; g.fillText('DESAPARECIDO', w / 2, 56); g.fillStyle = '#1c1814'; g.font = '700 38px Barlow Condensed'; g.fillText(p.nome, w / 2, 402); g.font = '500 23px Barlow Condensed'; const q = p.d.split(' '); let l = '', y = 436; for (const s of q) { if (g.measureText(l + s).width > w - 40) { g.fillText(l, w / 2, y); y += 26; l = '' } l += s + ' ' } g.fillText(l, w / 2, y) }); P.cartaz.material.needsUpdate = true; if (!P.foto) { P.foto = new THREE.Mesh(new THREE.PlaneGeometry(.52, .54), new THREE.MeshStandardMaterial({ map: fotoRT.texture, roughness: .8 })); P.foto.position.set(0, .06, .006); P.cartaz.add(P.foto) } }
 function comeca(noite, semfim) {
   Som.liga(); limpa(); const sacos = {}; G = { noite, semfim, h: 0, t: 0, calma: 100, caixa: 0, atend: 0, certas: 0, erradas: 0, recusas: 0, davi: 0, rep: 0, feitos: 0, seqR: 0, seqN: 0, prox: 9, ev: [], efeitos: [], m: {}, radio: 1, cafe: 0, proc: PROC[noite % 3], saca: (k, l) => { if (!sacos[k] || !sacos[k].length) sacos[k] = [...l].sort(() => Math.random() - .5); return sacos[k].pop() } };
@@ -267,7 +247,7 @@ $('#cont').onclick = () => comeca(J.noite); $('#novo').onclick = () => comeca(1)
 function pausa() { if (modo !== 'jogo' || !G || G.fim) return; modo = 'pausa'; for (const k in K) K[k] = 0; solta0(); Som.pausa(true); telas('pausa') }
 function difs() { $('#difs').textContent = ''; for (const k in DIFS) { const b = document.createElement('button'); b.className = 'd' + (J.dif === k ? ' on' : ''); const t = document.createElement('b'); t.textContent = DIFS[k].n; b.append(t, DIFS[k].d); b.onclick = () => { J.dif = k; grava('jogo', J); Som.toca('clique'); difs() }; $('#difs').append(b) } }
 function ajustes() {
-  const L = [['geral', 'Volume geral', 0, 100], ['fx', 'Efeitos e vozes', 0, 100], ['amb', 'Ambiente e clima', 0, 100], ['mus', 'Rádio', 0, 100], ['sens', 'Sensibilidade do mouse', 20, 300], ['invY', 'Inverter eixo vertical'], ['fov', 'Campo de visão', 55, 100], ['brilho', 'Brilho', 60, 180], ['quali', 'Qualidade', { baixa: 'Baixa', media: 'Média', alta: 'Alta', ultra: 'Ultra' }], ['fita', 'Filtro de fita', { nao: 'Desligado', leve: 'Leve', forte: 'Forte' }], ['balanco', 'Balanço ao andar'], ['flash', 'Reduzir clarões e sustos'], ['dicas', 'Mostrar dicas'], ['cheia', 'Tela cheia'], ['fps', 'Mostrar FPS']], d = $('#ajustes'); d.textContent = '';
+  const L = [['geral', 'Volume geral', 0, 100], ['fx', 'Efeitos e vozes', 0, 100], ['amb', 'Ambiente e clima', 0, 100], ['mus', 'Rádio', 0, 100], ['sens', 'Sensibilidade do mouse', 20, 300], ['invY', 'Inverter eixo vertical'], ['fov', 'Campo de visão', 55, 100], ['brilho', 'Brilho', 60, 180], ['quali', 'Qualidade', { baixa: 'Baixa', media: 'Média', alta: 'Alta', ultra: 'Ultra' }], ['mov', 'Borrão de movimento', 0, 100], ['fita', 'Filtro de fita', { nao: 'Desligado', leve: 'Leve', forte: 'Forte' }], ['balanco', 'Balanço ao andar'], ['flash', 'Reduzir clarões e sustos'], ['dicas', 'Mostrar dicas'], ['cheia', 'Tela cheia'], ['fps', 'Mostrar FPS']], d = $('#ajustes'); d.textContent = '';
   for (const [k, n, a, b] of L) { const r = document.createElement('div'); r.className = 'row'; const l = document.createElement('label'); l.textContent = n; l.htmlFor = 'a_' + k; r.append(l); let i; const muda = v => { A[k] = v; if (k === 'quali') A.auto = false; grava('ajustes', A); ajusta() }; if (a && typeof a === 'object') { i = document.createElement('select'); for (const o in a) i.add(new Option(a[o], o)); i.value = A[k]; i.onchange = () => muda(i.value); r.append(i) } else if (b) { const v = document.createElement('div'); v.className = 'v'; i = document.createElement('input'); i.type = 'range'; i.min = a; i.max = b; i.value = A[k]; const o = document.createElement('output'); o.textContent = A[k]; i.oninput = () => { o.textContent = i.value; muda(+i.value) }; v.append(i, o); r.append(v) } else { i = document.createElement('input'); i.type = 'checkbox'; i.checked = k === 'cheia' ? !!document.fullscreenElement : A[k]; i.onchange = () => k === 'cheia' ? (i.checked ? document.documentElement.requestFullscreen?.().catch(() => i.checked = false) : document.exitFullscreen?.()) : muda(i.checked); r.append(i) } i.id = 'a_' + k; d.append(r) }
 }
 function mostraPapel(v) { papel = v; $('#papel').hidden = !v; if (v && G) { const o = $('#papel ol'); o.textContent = ''; for (const [n, t] of REGRAS) if (n <= G.noite) { const l = document.createElement('li'); l.textContent = t; if (n === G.noite && n > 1) l.className = 'nova'; o.append(l) } $('#papel p').textContent = G.noite >= 3 ? `Cartaz de hoje: ${G.proc.d}` : '' } }
@@ -306,7 +286,7 @@ function move(dt) {
 }
 
 /* ---------- Quadro ---------- */
-let auT = 0, auN = 0, auP = 0, ul = performance.now(), fr = 0, bat = 0, fpsT = 0, fpsN = 0, relM = -1; const vazioR = [];
+let dtQ = .016, auT = 0, auN = 0, auP = 0, ul = performance.now(), fr = 0, bat = 0, fpsT = 0, fpsN = 0, relM = -1; const vazioR = [];
 function atualiza(dt) {
   G.t += dt; direcao(dt); if (!G || G.fim) return; move(dt); for (let i = G.ev.length - 1; i >= 0; i--) { const e = G.ev[i]; if (e && e.up(dt)) { e.fim(); G?.ev.splice(G.ev.indexOf(e), 1) } if (!G || G.fim) return } interage(dt); if (!G || G.fim) return;
   if (fala) { if (fala.i < fala.txt.length) { fala.i += dt * 48; fala.p.textContent = fala.txt.slice(0, fala.i | 0) } fala.t -= dt; if (fala.t < 0 || (fala.pos && Math.hypot(fala.pos[0] - eu.x, fala.pos[1] - eu.z) > 5.5)) cala() }
@@ -318,7 +298,7 @@ function atualiza(dt) {
   $('#hora span').textContent = (G.semfim ? 'Madrugada ' : 'Noite ') + G.noite + ', ' + CL[W.k].n.toLowerCase(); $('#caixa').textContent = (G.caixa < 0 ? '-' : '') + 'R$ ' + Math.abs(G.caixa); $('#calma u').style.width = G.calma + '%'; $('#calma').className = G.calma < 35 ? 'mal' : ''; if (camI >= 0) $('#cam em').textContent = `23/12  0${hh}:${String(mm).padStart(2, '0')}:${String(T * 1.0 % 60 | 0).padStart(2, '0')}`; FX.uniforms.medo.value = lerp(FX.uniforms.medo.value, clamp(m * 1.1 - .15) + (G.para ? .35 : 0), Math.min(1, dt * 2));
 }
 function quadro(agora) {
-  requestAnimationFrame(quadro); const dt = Math.min(.05, (agora - ul) / 1000); ul = agora; fr++; if (A.fps) { fpsT += dt; fpsN++; if (fpsT > .5) { $('#fps').textContent = Math.round(fpsN / fpsT); fpsT = fpsN = 0 } }
+  requestAnimationFrame(quadro); const dt = Math.min(.05, (agora - ul) / 1000); ul = agora; dtQ = dt; fr++; if (A.fps) { fpsT += dt; fpsN++; if (fpsT > .5) { $('#fps').textContent = Math.round(fpsN / fpsT); fpsT = fpsN = 0 } }
   if (A.auto && modo === 'jogo' && !document.hidden) { auT += dt; auN++; if (auT > 3) { const q = auN / auT; auT = auN = 0; if (q < 42 && auP++ > 0) { const l = ['baixa', 'media', 'alta', 'ultra'], i = l.indexOf(A.quali); if (i > 0) { A.quali = l[i - 1]; auP = 0; grava('ajustes', A); ajusta() } } } }
   if (modo !== 'pausa') passo(dt); desenha()
 }
@@ -327,16 +307,38 @@ function passo(dt) {
   if (modo === 'menu') { const a = T * .05; cam.position.set(13.500 + Math.sin(a) * 1.6, 1.7, 25 + Math.cos(a * .7) * .6); cam.lookAt(-1.5 + Math.sin(a * .6), 4.4, 3); FX.uniforms.medo.value = .12; if (Math.random() < dt / 7) piscT = .5; let k = 1; if (piscT > 0) { piscT -= dt; k = Math.random() < .5 && !A.flash ? .3 : 1 } luz.loja = k; luz.patio = k; luz.letra = 1 }
   golpe = Math.max(0, golpe - dt * 1.5); FX.uniforms.golpe.value = golpe; aplicaLuz(G && G.para ? 1 : 0);
   let a = 0; if (G) for (const e of G.ev) if (e.p && Math.hypot(e.p.position.x - 3.9, e.p.position.z) < 1.7) a = -1.35; if (Math.hypot(cam.position.x - 3.9, cam.position.z) < 1.6 && modo === 'jogo') a = -1.35; P.porta.rotation.y = lerp(P.porta.rotation.y, a, Math.min(1, dt * 5));
-  P.lanterna.intensity = luzMao && modo === 'jogo' ? 26 : 0; const d = cam.getWorldDirection(V()); P.lanterna.position.copy(cam.position).add(V(d.z * -.2, -.2, d.x * .2)); P.lanterna.target.position.copy(cam.position).addScaledVector(d, 8); Som.ouvinte(cam.position.x, cam.position.z, d.x, d.z);
+  P.lanterna.intensity = luzMao && modo === 'jogo' ? 85 : 0; const d = cam.getWorldDirection(V()); P.lanterna.position.copy(cam.position).add(V(d.z * -.2, -.2, d.x * .2)); P.lanterna.target.position.copy(cam.position).addScaledVector(d, 8); Som.ouvinte(cam.position.x, cam.position.z, d.x, d.z);
 }
 function desenha() {
-  const c = camI >= 0 ? cctv[camI] : cam; U.cam.value.copy(c.position); R.shadowMap.needsUpdate = fr % (A.quali === 'ultra' ? 1 : 3) === 0; rp.camera = c; FX.uniforms.cv.value = camI >= 0 ? 1 : 0;
-  if (modo === 'jogo' && camI < 0 && fr % 20 === 0 && dentro() && Math.hypot(eu.x + 3.6, eu.z + .5) < 5 && P.telinha) { const q = cctv[(T / 4 | 0) % 4]; P.telinha.visible = false; const o = R.getRenderTarget(); R.setRenderTarget(P.rt); R.render(scene, q); R.setRenderTarget(o); P.telinha.visible = true } comp.render()
+  const c = camI >= 0 ? cctv[camI] : cam, dt = dtQ, o = P.luzFx; U.cam.value.copy(c.position); U.cam.value.y = c.position.y; GU.uTempo.value = T; o.patio.value = luz.patio; o.letra.value = luz.letra; const f = P.farol; o.faP.value.set(f.position.x, f.position.y, f.position.z, f.intensity / 420); o.faD.value.copy(f.target.position).sub(f.position).normalize();
+  iluminacao(); sombras();
+  if (modo === 'jogo' && camI < 0 && fr % 20 === 0 && dentro() && Math.hypot(eu.x + 3.6, eu.z + .5) < 5 && P.telinha) { P.telinha.visible = false; img.avulso(scene, cctv[(T / 4 | 0) % 4], P.rt); P.telinha.visible = true }
+  img.desenha(c, dt, { cv: camI >= 0, dens: Math.min(.03, .006 + W.f * .3 + W.c * .003 + W.a * .006) });
+}
+// quem se mexe: pessoas, carros, porta. As sondas ignoram, as sombras acompanham.
+const moveis = () => scene.children.filter(x => x.isGroup && (x.fase != null || x.rodas));
+const cap = [1, 1, 1], capN = [1, 1, 1]; let assin = '', espera = 0;
+function iluminacao() { // refaz as sondas quando a luz do mundo muda de verdade, e acompanha as piscadas enquanto isso
+  const v = [luz.letra, luz.patio, luz.loja], s = [luz.loja > .5, luz.patio > .3, luz.letra > .5, !!G?.para, Math.round(W.f * 45), Math.round(W.nv * 3), Math.round(W.vm * 3), Math.round(U.aurora.value * 8), Math.round(W.molhado * 3)].join();
+  if (s !== assin && piscT <= 0 && !img.fila.length && T > espera) { assin = s; espera = T + .6; for (let i = 0; i < 3; i++)capN[i] = v[i]; img.pedeSondas([2, 1, 0]) }
+  const k = i => Math.min(1.4, (.06 + v[i]) / (.06 + cap[i])), rr = U.raio.value; GU.uEnvK.value.set((.55 + .45 * k(0)) * (1 + rr * 9), k(1) * (1 + rr * 3), k(2)); if (img.fila.length) img.sonda1(moveis());
+}
+img.aoFim = k => cap[k] = capN[k];
+let sv = 0; function sombras() {
+  const m = moveis(), perto = (x0, x1, z0, z1) => m.some(x => x.position.x > x0 && x.position.x < x1 && x.position.z > z0 && x.position.z < z1), ab = Math.abs(P.porta.rotation.y - (P.portaU || 0)) > .001; P.portaU = P.porta.rotation.y; sv++; const pt = perto(-14, 14, -1, 17), lj = perto(-7, 7, -8, 1.5) || ab || saco;
+  P.spots.forEach((l, i) => { if (l.intensity > .1 && ((pt && (sv & 1) === i) || !l.shadow.map || sv % 90 === i)) l.shadow.needsUpdate = true }); P.pontos.forEach((l, i) => { if (l.intensity > .1 && ((lj && (sv & 1) === i) || !l.shadow.map || sv % 90 === 9 + i)) l.shadow.needsUpdate = true });
+  for (const l of [P.farol, P.lanterna]) if (l.intensity > .1 || !l.shadow.map) l.shadow.needsUpdate = true; R.shadowMap.needsUpdate = true;
 }
 addEventListener('beforeunload', () => grava('jogo', J));
+// compila pessoa e carro durante a carga, para o primeiro cliente não travar o jogo. Ficam guardados fora da cena.
+const reserva = []; function aquece() {
+  const m = novo({ chapeu: 0xa32a20, aba: true }), a = pessoa(m), b = pessoa(novo({ olhos: 'preto', chapeu: null })), c = carro({ tipo: 'seda', cor: 0x2b3f55, motorista: m }); cam.position.set(0, 1.7, 16); cam.rotation.set(0, 0, 0); a.position.set(-1, 0, 12); b.position.set(1, 0, 12); c.position.set(0, 0, 9);
+  img.desenha(cam, .016, { cv: false, dens: .01 }); img.corte = true; reserva.push(a, b, c); for (const x of reserva) scene.remove(x);
+}
+const texturas = () => new Promise(f => { const m = THREE.DefaultLoadingManager; let t = setTimeout(f, 9000); const v = () => { clearTimeout(t); setTimeout(f, 60) }; if (carregou) v(); else m.onLoad = v });
 (async () => {
   try { await Promise.all(['500 20px', '700 20px', '800 20px'].map(f => document.fonts.load(f + ' "Barlow Condensed"')).concat(document.fonts.load('400 20px "Courier Prime"'), document.fonts.load('700 20px "Courier Prime"'))) } catch { }
-  monta(); estr = scene.children.map(o => o.material).find(m => m && m.map && m.map.repeat.x === 75); await objetos().catch(e => console.warn('objetos', e)); ajusta(); telas('main'); R.compile(scene, cam); requestAnimationFrame(quadro); setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 900) }, 500);
+  monta(); await objetos().catch(e => console.warn('objetos', e)); img.luzes = P.todas; img.vols = P.noAr; ajusta(); telas('main'); await texturas(); aplicaLuz(); R.shadowMap.needsUpdate = true; img.prontas([]); assin = ''; aquece(); requestAnimationFrame(quadro); setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 900) }, 500);
 })();
 // ajuda para testes: window.NS
-window.NS = { get G() { return G }, eu, W, J, A, K, luz, P, cam, muros, clima, lanca: s => lanca(s), comeca, troca, fechaCam, tecla, escolhe, passo, desenha, get modo() { return modo }, get fala() { return fala }, get alvo() { return alvo }, aur: U.aurora };
+window.NS = { img, R, scene, get G() { return G }, eu, W, J, A, K, luz, P, cam, muros, clima, lanca: s => lanca(s), comeca, troca, fechaCam, tecla, escolhe, passo, desenha, get modo() { return modo }, get fala() { return fala }, get alvo() { return alvo }, aur: U.aurora };
